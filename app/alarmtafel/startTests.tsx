@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 
@@ -8,6 +9,7 @@ function formatTiming(milliseconds: number) {
 }
 
 export default function StartTest({ onSave }: { onSave: (text: string) => void }) {
+  const router = useRouter();
   const [text, setText] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [isStarting, setIsStarting] = useState(false);
@@ -25,6 +27,11 @@ export default function StartTest({ onSave }: { onSave: (text: string) => void }
     onSave(text);
     setErrorMessage("");
     setIsStarting(true);
+
+    const selectedAlarm = JSON.stringify({ alarmcode_id: alarmId });
+    router.push(
+      `/alarmtafel/einteilungstafel?alarm=${encodeURIComponent(selectedAlarm)}&test=1`,
+    );
 
     try {
       setActiveAlarmId(alarmId);

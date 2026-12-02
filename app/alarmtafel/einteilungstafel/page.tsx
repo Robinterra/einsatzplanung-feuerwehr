@@ -6,7 +6,7 @@ import { MemberTag, NameTag } from "./nameTag";
 import { testQualificationsForVehicle } from "@/lib/testAssignment/testValidation";
 import { showAlarms } from "@/lib/divera/alarm";
 type PageProps = {
-  searchParams: Promise<{ alarm?: string }>;
+  searchParams: Promise<{ alarm?: string; test?: string }>;
 };
 
 function validateSeatMapping(
@@ -33,7 +33,7 @@ function validateSeatMapping(
 }
 
 export default async function Page({ searchParams }: PageProps) {
-  const { alarm: alarmParam } = await searchParams;
+  const { alarm: alarmParam, test } = await searchParams;
   const tempAlarm = alarmParam ? JSON.parse(alarmParam) : null;
   const alarms = await showAlarms();
 
@@ -72,9 +72,9 @@ export default async function Page({ searchParams }: PageProps) {
     <div>
       <h1>Einteilungstafel</h1>
       {alarm?.title && <h2>{alarm.title}</h2>}
-      {alarmClean && <AssignmentStarter alarm={alarmClean} />}
-      {alarmClean && <DeleteAssignment alarm={alarmClean} />}
-      {alarmClean && <RestartAssignment alarm={alarmClean} />}
+      {alarmClean && <AssignmentStarter alarm={alarmClean} testMode={test === "1"} />}
+      {alarmClean && test !== "1" && <DeleteAssignment alarm={alarmClean} />}
+      {alarmClean && test !== "1" && <RestartAssignment alarm={alarmClean} />}
 
       <div style={{ overflowX: "auto" }}>
       <table style={{ borderCollapse: "collapse", width: "100%", tableLayout: "fixed" }}>
