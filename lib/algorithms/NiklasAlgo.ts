@@ -8,7 +8,7 @@ import {
 } from "../db/queries";
 import { hasAGTQualification } from "./rules";
 import { MemberWithQualifications, vehicleWithSeats, seat, getAssignedSeatIds } from "../db/queries";
-import { verifymemberQualificationsForSeat } from "./rules";
+import { verifymemberQualificationsForSeat, verifyMemberIsMissonReady } from "./rules";
 import path from "path";
 import { readFile } from "fs/promises";
 
@@ -21,6 +21,12 @@ export async function assignMembersToVehicles(vehicles: string[], signal?: Abort
   const vehiclesWithSeats = await getVehiclesWithSeats(vehicles ?? []);
   const orderedSeatsOfVehicles = await orderSeats(vehiclesWithSeats);
   const availableMembers : MemberWithQualifications[] = await getAvailableMemberWithQualifications();
+  const membersMissionReady : MemberWithQualifications[] = [];
+  for (const member of availableMembers) {
+    if (verifyMemberIsMissonReady(member)) {
+      membersMissionReady.push(member);
+    }
+  }
   const assignedMembers : MemberWithQualifications[] = [];
   const assignedSeatsOfVehicles = await getAssignedSeatIds();
   const seatsToBeAssigned = orderedSeatsOfVehicles.filter(
@@ -28,11 +34,11 @@ export async function assignMembersToVehicles(vehicles: string[], signal?: Abort
   );
   const einteilung: SeatAssignments = {};
   
-  const availableZF = createNewSet(availableMembers, trainings_ref.ZF);
-  const availableGF = createNewSet(availableMembers, trainings_ref.GF);
-  const availableTF = createNewSet(availableMembers, trainings_ref.TF);
-  const availableMA = createNewSet(availableMembers, trainings_ref.MA);
-  const availableAGT = createNewSet(availableMembers, trainings_ref.AGT);
+  const availableZF = createNewSet(membersMissionReady, trainings_ref.ZF);
+  const availableGF = createNewSet(membersMissionReady, trainings_ref.GF);
+  const availableTF = createNewSet(membersMissionReady, trainings_ref.TF);
+  const availableMA = createNewSet(membersMissionReady, trainings_ref.MA);
+  const availableAGT = createNewSet(membersMissionReady, trainings_ref.AGT);
 
   const orderedBySize = [
     { training: trainings_ref.ZF, members: availableZF },
@@ -41,6 +47,8 @@ export async function assignMembersToVehicles(vehicles: string[], signal?: Abort
     { training: trainings_ref.MA, members: availableMA },
     { training: trainings_ref.AGT, members: availableAGT },
   ].sort((a, b) => a.members.size - b.members.size);
+  //console.log(orderedBySize);
+  //console.log(membersMissionReady.length);
   
   let assignmentFinished = true;
 
@@ -64,7 +72,7 @@ export async function assignMembersToVehicles(vehicles: string[], signal?: Abort
         }
       }
     } else {
-      const member = [...availableMembers].find((member)=>
+      const member = [...membersMissionReady].find((member)=>
         assignedMembers.every((assigned) => assigned.id !== member.id) &&
         verifymemberQualificationsForSeat(member, vehicle.opta, seat));
       if (member) {
@@ -79,56 +87,67 @@ export async function assignMembersToVehicles(vehicles: string[], signal?: Abort
       break;
     }
   }
-  let vehicleAssigned = true;
+  assignMembersToSeats(einteilung, vehicles);
+  /*let vehicleAssigned = true;
   checkAllVehicles : for (const vehicle of vehiclesWithSeats) {
     const vehicleAssignment: SeatAssignments = {};
-    for (const seat of vehicle.seats) {
+    checkFullVehicles : for (const seat of vehicle.seats) {
       if (!einteilung[seat.id] && seatsToBeAssigned.includes(seat.id)) {
         for (const assignedSeatId of Object.keys(vehicleAssignment)) {
           delete vehicleAssignment[assignedSeatId];
         }
         vehicleAssigned = false;
-        break;
+        break checkFullVehicles;
       }
       vehicleAssignment[seat.id] = einteilung[seat.id];
     }
     if (vehicleAssigned) {
       assignMembersToSeats(vehicleAssignment, [vehicle.id]);
+      console.log("Volles Fahrzeug");
       continue checkAllVehicles;
     }
+    console.log("no full vehicle:", vehicle.opta)
 
     vehicleAssigned = true;
     if (vehicle.opta === "09-46-56" || vehicle.opta === "80-44-01") {
-      for (const seat of vehicle.seats) {
-        if (seat.seat !== "ME" && seat.seat !== "STF" && seat.seat !== "STM") {
-          if (!einteilung[seat.id] && seatsToBeAssigned.includes(seat.id)) {
+      checkSquadron :for (const seat of vehicle.seats) {
+        if ((seat.seat !== "ME" && seat.seat !== "STF" && seat.seat !== "STM") && seatsToBeAssigned.includes(seat.id)) {
+          if (!einteilung[seat.id]) {
             for (const assignedSeatId of Object.keys(vehicleAssignment)) {
               delete vehicleAssignment[assignedSeatId];
             }
             vehicleAssigned = false;
-            break;
+            break checkSquadron;
           }
           vehicleAssignment[seat.id] = einteilung[seat.id];
         } 
       }
       assignMembersToSeats(vehicleAssignment, [vehicle.id]);
     } 
-    if (vehicleAssigned) {
+    if (vehicleAssigned && (vehicle.opta === "09-46-56" || vehicle.opta === "80-44-01")) {
       assignMembersToSeats(vehicleAssignment, [vehicle.id]);
+      console.log("Staffel zugewiesen");
       continue checkAllVehicles;
     }
+    console.log("no squadron:", vehicle.opta)
 
     vehicleAssigned = true;
-    for (const seat of vehicle.seats) {
-      if (seat.id === "GF" || seat.id === "MA") {
-        if (!einteilung[seat.id] && seatsToBeAssigned.includes(seat.id)) {
+    let countRequiredSeats : number = 0;
+    checkRequiredSeats : for (const seat of vehicle.seats) {
+      if ((seat.id === "GF" || seat.id === "MA") && seatsToBeAssigned.includes(seat.id)) {
+        if (!einteilung[seat.id]) {
           continue checkAllVehicles;
         }
+        countRequiredSeats += 1;
         vehicleAssignment[seat.id] = einteilung[seat.id];
       }
     }
-    assignMembersToSeats(vehicleAssignment, [vehicle.id]);
-  }
+    if (vehicleAssigned && countRequiredSeats === 2) {
+      assignMembersToSeats(vehicleAssignment, [vehicle.id]);
+      console.log("notwendige Plätze zugewiesen");
+    }
+    console.log("no req seats:", vehicle.opta)
+  }*/
 
   if (signal?.aborted) {
     return true;
