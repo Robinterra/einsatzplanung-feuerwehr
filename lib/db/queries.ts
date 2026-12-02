@@ -206,7 +206,7 @@ export async function getVehiclesWithSeats(vehicleID: string[]) {
 export async function getAssignedSeatIds() {
   const assigendSeats = await prisma.member_presence_view.findMany({
     select: { seat_id: true,
-              member_id: true
+              id: true
      },
     where: {
       seat_id: { not: null },
@@ -472,7 +472,7 @@ export async function getTimeTillFullVehicle(vehicle: vehicleWithSeats, starting
       lastPlacedMember = Math.max(lastPlacedMember, Number(member.presence_timestamp));
     }
   }
-  return lastPlacedMember - startingTime;
+  return Math.max(lastPlacedMember - startingTime, 0);
 }
 
 export async function longestMemberWaitingTime(startingTime : number) {
