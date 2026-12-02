@@ -447,56 +447,55 @@ export async function getDBIdsOfMembers(memberIds: string[]) {
   return members.map((member) => member.id);
 }
 
-export async function getTimeTillSquadron(vehicle: vehicleWithSeats, startingTime: number) {
-  let lastPlacedMember : number = 0;
+export async function checkForSquadron(vehicle: vehicleWithSeats) {
   const presentMembersSeats = await getPresentMemberSeats();
   for (const seat of vehicle.seats) {
     if (seat.seat !== "ME" && seat.seat !== "STF" && seat.seat !== "STM") {
       const member = presentMembersSeats.find((member) => member.seat_id === seat.id);
       if (member?.presence_timestamp) {
-        lastPlacedMember = Math.max(lastPlacedMember, Number(member.presence_timestamp));
+        continue;
       } else {
-        lastPlacedMember = 0;
-        break;
+        return false;
       }
     }
   }
-  return Math.max(lastPlacedMember - startingTime, 0);
+  return true;
 }
 
-export async function getTimeTillFullVehicle(vehicle: vehicleWithSeats, startingTime: number) {
-  let lastPlacedMember : number = 0;
+export async function checkForFullVehicle(vehicle: vehicleWithSeats) {
   const presentMembersSeats = await getPresentMemberSeats();
   for (const seat of vehicle.seats) {
     const member = presentMembersSeats.find((member) => member.seat_id === seat.id);
     if (member?.presence_timestamp) {
-      lastPlacedMember = Math.max(lastPlacedMember, Number(member.presence_timestamp));
+      continue;
+    } else {
+      return false;
     }
   }
-  return Math.max(lastPlacedMember - startingTime, 0);
+  return true;
 }
 
-export async function longestMemberWaitingTime(startingTime : number) {
-  let memberWithoutSeat = await getAvailableMemberWithQualifications();
-  memberWithoutSeat = memberWithoutSeat.filter((member) => verifyMemberIsMissonReady(member));
-  const memberTimesOfArrival = await prisma.member_presence_view.findMany({
-    where: {
-      present: 1,
-      seat_id: null,
-      id: {
-        in: memberWithoutSeat.map((member) => member.id),
-      },
-    },
-    select: {
-      presence_timestamp: true,
-    },
-  });
-  const currentTime = Date.now();
-  const waitingTimes = memberTimesOfArrival.map(
-    (member) => currentTime - member.presence_timestamp.getTime(),
+export async function longestMemberWaitingTime(membersWithWaitingCycles: Map<string, number>) {
+  const waitingMemberIds = new Set(
+    (await getAvailableMemberWithQualifications())
+      .filter((member) => verifyMemberIsMissonReady(member))
+      .map((member) => member.id),
   );
 
-  return [currentTime - startingTime, Math.max(...waitingTimes, 0)];
+  for (const memberId of membersWithWaitingCycles.keys()) {
+    if (!waitingMemberIds.has(memberId)) {
+      membersWithWaitingCycles.delete(memberId);
+    }
+  }
+
+  for (const memberId of waitingMemberIds) {
+    membersWithWaitingCycles.set(
+      memberId,
+      (membersWithWaitingCycles.get(memberId) ?? 0) + 1,
+    );
+  }
+
+  return membersWithWaitingCycles;
 }
 
 export async function getPresentMemberSeats() {
