@@ -6,10 +6,12 @@ import { Alarm } from "@/lib/divera/alarm";
 
 type AssignmentStarterProps = {
   alarm: Alarm;
+  testMode?: boolean;
 };
 
 export default function AssignmentStarter({
   alarm,
+  testMode = false,
 }: AssignmentStarterProps) {
   const router = useRouter();
 
@@ -30,7 +32,7 @@ export default function AssignmentStarter({
       stopTimeoutRef.current = null;
     }
 
-    if (!startedRef.current) {
+    if (!testMode && !startedRef.current) {
       startedRef.current = true;
 
       void fetch("/api/alarmtafel/einteilungstafel", {
@@ -64,7 +66,7 @@ export default function AssignmentStarter({
       // Verzögert stoppen, damit Reacts Strict-Mode-Testbereinigung
       // durch den anschließenden Effect-Aufbau aufgehoben werden kann.
       stopTimeoutRef.current = setTimeout(() => {
-        void fetch("/api/alarmtafel/einteilungstafel", {
+        void fetch(testMode ? "/api/alarmtafel" : "/api/alarmtafel/einteilungstafel", {
           method: "DELETE",
           headers: {
             "Content-Type": "application/json",
@@ -81,14 +83,14 @@ export default function AssignmentStarter({
         });
       }, 0);
     };
-  }, [alarm.alarmcode_id, router]);
+  }, [alarm.alarmcode_id, router, testMode]);
 
   async function handleStop() {
     setIsStopping(true);
 
     try {
       const response = await fetch(
-        "/api/alarmtafel/einteilungstafel",
+        testMode ? "/api/alarmtafel" : "/api/alarmtafel/einteilungstafel",
         {
           method: "DELETE",
           headers: {
