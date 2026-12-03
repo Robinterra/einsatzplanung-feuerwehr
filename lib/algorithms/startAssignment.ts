@@ -1,11 +1,21 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, 
+    writeFile 
+} from "node:fs/promises";
 import path from "node:path";
-import { getAssignedVehicles, getAvailableMemberWithQualifications } from "../db/queries";
+import { getAssignedVehicles, 
+    getAvailableMemberWithQualifications 
+} from "../db/queries";
 import { Alarm } from "../divera/alarm";
 import { assignMembersToVehicles } from "./assignmentAlgo";
 import { setPresence } from "@/lib/controlling/queries";
 import { verifyMemberIsMissonReady } from "@/lib/algorithms/rules"
-import { MemberWithQualifications, getDBIdsOfMembers, checkForSquadron, checkForFullVehicle, longestMemberWaitingTime, getVehiclesWithSeats, countEmpytRequiredSeats } from "@/lib/db/queries";
+import { getDBIdsOfMembers, 
+    checkForSquadron, 
+    checkForFullVehicle, 
+    longestMemberWaitingTime, 
+    getVehiclesWithSeats, 
+    countEmpytRequiredSeats,
+} from "@/lib/db/queries";
 
 export type AssignmentAlgorithm = (
     vehicles: string[],
@@ -47,6 +57,24 @@ export async function startAssignment(
                 await setPresence(dbMemberIds, true);
             }
         }
+
+        const assignmentFinished = await algorithm(vehiclesToBeAssigned, signal);
+
+        await new Promise<void>
+        (
+            (resolve) => 
+            {
+            const timeout = setTimeout(resolve, 2_000);
+            signal?.addEventListener("abort", () => 
+                {
+                    clearTimeout(timeout); 
+                    resolve();
+                },
+                { once: true }
+            );
+            }
+        );
+
         let countMembersWithoutSeat : number = 0;
         const members = await getAvailableMemberWithQualifications();
         for (const member of members) {
@@ -55,8 +83,6 @@ export async function startAssignment(
             }
         }
         membersWithoutSeat.push(countMembersWithoutSeat);
-
-        const assignmentFinished = await algorithm(vehiclesToBeAssigned, signal);
 
         membersWithWaitingCycles = await longestMemberWaitingTime(membersWithWaitingCycles);
         longestWaitingTimes.set(i, Math.max(...membersWithWaitingCycles.values(), 0));
@@ -97,20 +123,6 @@ export async function startAssignment(
             return;
         }
 
-        await new Promise<void>
-        (
-            (resolve) => 
-            {
-            const timeout = setTimeout(resolve, 2_000);
-            signal?.addEventListener("abort", () => 
-                {
-                    clearTimeout(timeout); 
-                    resolve();
-                },
-                { once: true }
-            );
-            }
-        );
     }
     console.log("Dauer der Einteilung: ", Date.now() - startingTime, "ms");
     console.log("Anzahl Member ohne Sitz (über Zeit): ", membersWithoutSeat);
